@@ -201,6 +201,50 @@ class MonitoredTraceRepository:
             "events": [json.loads(event["payload"]) for event in events],
         }
 
+    def application_summaries(self) -> list[dict[str, Any]]:
+        """One row per monitored application, counted from stored telemetry.
+
+        "Today" is UTC midnight onwards, matching the timestamps the SDK sends.
+        An application that has never reported does not appear: AFTERMATH lists
+        what it has actually observed, not what it hopes to observe.
+        """
+        midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        rows = self._connection.execute(
+            """
+            SELECT application_id,
+                   COUNT(*) AS trace_count,
+                   SUM(CASE WHEN started_at >= ? THEN 1 ELSE 0 END) AS traces_today,
+                   SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) AS open_traces,
+                   SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failed_traces,
+                   MAX(updated_at) AS last_event_at
+            FROM monitored_traces
+            GROUP BY application_id
+            ORDER BY last_event_at DESC
+            """,
+            (midnight.isoformat(),),
+        ).fetchall()
+
+        summaries: list[dict[str, Any]] = []
+        for row in rows:
+            latest = self._connection.execute(
+                "SELECT trace_id, status, event_count, started_at, duration_ms, support_case_id "
+                "FROM monitored_traces WHERE application_id = ? "
+                "ORDER BY started_at DESC, rowid DESC LIMIT 1",
+                (row["application_id"],),
+            ).fetchone()
+            summaries.append(
+                {
+                    "application_id": row["application_id"],
+                    "trace_count": row["trace_count"],
+                    "traces_today": row["traces_today"] or 0,
+                    "open_traces": row["open_traces"] or 0,
+                    "failed_traces": row["failed_traces"] or 0,
+                    "last_event_at": row["last_event_at"],
+                    "latest_trace": dict(latest) if latest else None,
+                }
+            )
+        return summaries
+
     @staticmethod
     def _trace_row(row: sqlite3.Row) -> dict[str, Any]:
         return {

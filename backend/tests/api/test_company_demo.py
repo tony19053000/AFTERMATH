@@ -167,19 +167,43 @@ class TestInvestigationIsMeasuredNotNarrated:
 
 
 class TestConsoleStructure:
-    def test_company_demo_is_the_default_view(self) -> None:
-        """The story before the score: a new visitor must not land on Benchmark."""
+    """Structure of the console.
+
+    Updated in P-INT2: the simulated "Company Demo" view was removed from the
+    console once a real monitored company (VIREON) existed. The API it used
+    (`/api/company/*`) is unchanged and still tested above — what went away is
+    the pretence that AFTERMATH contains the company. These assertions were
+    re-pointed at the new navigation rather than deleted, because the properties
+    they defend still hold: the console must land on the monitored system, must
+    offer the whole product flow, and must invent nothing.
+    """
+
+    def test_the_monitored_system_is_the_default_view(self) -> None:
+        """A new visitor lands on what is being monitored, not on the score."""
         source = FRONTEND.read_text(encoding="utf-8")
 
-        assert re.search(r'show\("company"\);\s*$', source.strip().split("</script>")[0].strip()) \
-            or 'show("company")' in source.split("get(\"/benchmark\")")[-1]
+        assert 'show("overview")' in source
+        assert 'show("benchmark")' not in source.split("</script>")[0].split("routeFromHash")[-1]
 
-    def test_console_offers_the_company_and_forensic_views(self) -> None:
+    def test_console_offers_the_product_and_research_views(self) -> None:
         source = FRONTEND.read_text(encoding="utf-8")
 
-        for view in ("Company Demo", "Incident", "Evidence Board", "Replay Lab",
-                     "Immunity Vault", "Benchmark"):
+        for view in ("Overview", "Incidents", "Live Traces", "Immunity",
+                     "Incident Lab", "Evidence Board", "Replay Lab", "Benchmark"):
             assert f'"{view}"' in source, f"missing view: {view}"
+
+    def test_the_simulated_company_view_is_gone_but_its_api_is_not(self, client: TestClient) -> None:
+        """The company view was removed; the endpoints it used still work.
+
+        The real company is VIREON now. AFTERMATH must not ship a second,
+        simulated one in its console — but the scenario API remains, because the
+        benchmark and the seeded incident set are built on the same machinery.
+        """
+        source = FRONTEND.read_text(encoding="utf-8")
+
+        assert "renderCompany" not in source
+        assert '"Company Demo"' not in source
+        assert client.get("/api/company/scenarios").status_code == 200
 
     def test_transition_carries_the_incident(self) -> None:
         source = FRONTEND.read_text(encoding="utf-8")
@@ -197,9 +221,26 @@ class TestConsoleStructure:
             assert forbidden not in source
 
     def test_console_invents_no_agent_steps(self) -> None:
-        """Feed labels are presentational; the steps come from the backend."""
+        """Every step shown comes from a backend payload, never from the page.
+
+        The company activity feed this once guarded is gone; the same guarantee
+        now applies to Live Traces, which renders the events a monitored
+        application reported and nothing else.
+        """
         source = FRONTEND.read_text(encoding="utf-8")
 
-        assert "d.activity.forEach" in source
+        assert "tr.events.map" in source, "the trace timeline must be built from fetched events"
         for fabricated in ("Thinking…", "Analyzing…", "Neural", "AI brain"):
             assert fabricated not in source
+
+    def test_the_incident_view_reports_no_cause_it_has_not_established(self) -> None:
+        """A cause comes from replay, not from reading a trace.
+
+        The incident view renders over a real monitored run before any
+        investigation has happened, so it must say so rather than presenting a
+        plausible-looking cause.
+        """
+        source = FRONTEND.read_text(encoding="utf-8")
+
+        assert "not investigated" in source
+        assert "has not been run against" in source

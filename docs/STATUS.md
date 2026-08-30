@@ -2,9 +2,10 @@
 
 **Last updated:** 2026-08-31
 **Last verified commit:** `ee26a37` — docs: correct stale blocked-tasks entry
-**Since that commit:** P-INT1, the first passive-monitoring connection from an
-external application (VIREON). Observation only; awaiting owner approval before
-phase 2. See `docs/CHANGELOG.md` and D-023/D-024.
+**Since that commit:** P-INT1 (passive monitoring of VIREON) and P-INT2 (the
+console reorganised around that one real company; the simulated Company Demo
+view removed). Observation only — no incident detection. Awaiting owner approval
+before the next phase. See `docs/CHANGELOG.md` and D-023/D-024.
 
 ---
 

@@ -456,3 +456,24 @@ The two traces differ in length, in tool selection and in order, because the und
 **An accident worth recording.** The first live attempt sent telemetry to a *stale* AFTERMATH process still running from an earlier session, which had no ingestion route and returned 404. The conversation completed normally and nobody would have noticed from the customer's side. That was an unplanned test of the non-intrusiveness requirement, and it passed before the intended one ran.
 
 **Tests.** 14 new on the AFTERMATH side (ingestion, ordering, session isolation, idempotent retries, artifact-on-completion, malformed and privileged input refused), 23 on the company side (sanitisation, sequencing, trace isolation, offline resilience, telemetry mirroring the real run). Full suites after the change: AFTERMATH 910 passed / 1 skipped, company server 83, storefront 28.
+
+---
+
+## 2026-08-31 — P-INT2: one company, and the console reorganised around it
+
+**The problem.** AFTERMATH's console still contained a "Company Demo" — the simulated support agent built before a real monitored company existed. With VIREON reporting real execution, the console was offering two companies and implying it contained one of them.
+
+**What changed.** UI and product connection only; no forensic logic, no telemetry changes, no fault injection.
+
+- The simulated company view is **gone from the console**. Its API (`/api/company/*`) is untouched and still tested — the benchmark and the seeded incident set are built on the same machinery. What was removed is the pretence that AFTERMATH contains the company.
+- Navigation is now **Overview · Incidents · Live Traces · Immunity · Research**, with Incident Lab, Evidence Board, Replay Lab, Agent Study and Benchmark behind the Research entry, where they cannot be mistaken for the live system.
+- **Overview** is the new landing view: monitored applications, open incidents, traces today, protected cases — every figure counted from stored telemetry or a stored artifact.
+- **Incidents** is empty and says why: detection over monitored runs does not exist yet, so nothing is being classified. The seeded research set is signposted as research.
+- **Incident detail** renders over a real monitored trace and reports **no cause**, because no investigation has run. Reachable at `#incident=<trace_id>`.
+- **VIREON admin** (`/staff`) became a genuine operations dashboard, with AFTERMATH monitoring as one card. The review desk moved to `/staff/reviews`.
+
+**Three console tests were re-pointed, not deleted.** `test_company_demo_is_the_default_view`, `test_console_offers_the_company_and_forensic_views` and `test_console_invents_no_agent_steps` asserted the old shape. Their intent — land on the monitored system, offer the whole flow, invent no step — still holds and is now asserted against the new navigation, plus a new test that the removed view's API still works and a new test that the incident view reports no cause it has not established.
+
+**Verified.** Every console view was rendered against the live API in a DOM shim, so a broken view fails here rather than under a human clicking through. The VIREON dashboard was rendered as a signed-in administrator with AFTERMATH both up and down: with it down the card reads "not reachable" and the rest of the dashboard is unaffected. Customer pages were checked for monitoring language and carry none.
+
+**Suites.** AFTERMATH 912 → **918**; VIREON storefront 28 → **35**; VIREON server 83 unchanged.

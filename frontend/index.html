@@ -93,13 +93,14 @@
 </header>
 <nav id="tabs"></nav>
 <main>
-  <section id="v-company"></section>
   <section id="v-incident" hidden></section>
   <section id="v-replay" hidden></section>
   <section id="v-benchmark" hidden></section>
   <section id="v-incidents" hidden></section>
   <section id="v-evidence" hidden></section>
+  <section id="v-overview" hidden></section>
   <section id="v-monitoring" hidden></section>
+  <section id="v-live-incidents" hidden></section>
   <section id="v-sweep" hidden></section>
   <section id="v-immunity" hidden></section>
 </main>
@@ -118,40 +119,72 @@ async function get(path) {
 }
 const fail = (el, e) => el.innerHTML = `<p class="err">not available — ${esc(e.message)}</p>`;
 
-// Company first: a viewer must understand WHAT is being monitored before
-// being shown forensics of it. Benchmark last — the story before the score.
+// The product flow comes first: what is monitored, what went wrong with it,
+// what was actually executed, what is protected. The research surfaces — the
+// seeded incident set and the studies run against it — sit behind one entry so
+// they are reachable without being mistaken for the live system.
 const VIEWS = [
-  ["company", "Company Demo", renderCompany],
-  ["incident", "Incident", renderIncident],
-  ["evidence", "Evidence Board", renderEvidence],
-  ["monitoring", "Live Monitoring", renderMonitoring],
-  ["replay", "Replay Lab", renderReplay],
-  ["immunity", "Immunity Vault", renderImmunity],
-  ["incidents", "Incident Lab", renderIncidents],
-  ["sweep", "Agent Study", renderSweep],
-  ["benchmark", "Benchmark", renderBenchmark],
+  ["overview", "Overview", renderOverview],
+  ["live-incidents", "Incidents", renderLiveIncidents],
+  ["monitoring", "Live Traces", renderMonitoring],
+  ["immunity", "Immunity", renderImmunity],
+  ["incidents", "Incident Lab", renderIncidents, "research"],
+  ["incident", "Incident Detail", renderIncident, "research"],
+  ["evidence", "Evidence Board", renderEvidence, "research"],
+  ["replay", "Replay Lab", renderReplay, "research"],
+  ["sweep", "Agent Study", renderSweep, "research"],
+  ["benchmark", "Benchmark", renderBenchmark, "research"],
 ];
+
+const RESEARCH = VIEWS.filter(v => v[3] === "research").map(v => v[0]);
+let researchOpen = false;
 
 // The incident carried across the transition. Set when the company run fails,
 // read by every forensic view, so one execution is followed end to end rather
 // than the user landing on something merely similar.
 let ACTIVE = null;
 
-VIEWS.forEach(([id, label]) => {
-  const b = document.createElement("button");
-  b.textContent = label; b.dataset.view = id;
-  b.onclick = () => show(id);
-  $("tabs").appendChild(b);
-});
+function buildTabs() {
+  const tabs = $("tabs");
+  tabs.innerHTML = "";
+  VIEWS.filter(v => v[3] !== "research").forEach(([id, label]) => {
+    const b = document.createElement("button");
+    b.textContent = label; b.dataset.view = id;
+    b.onclick = () => show(id);
+    tabs.appendChild(b);
+  });
+
+  const toggle = document.createElement("button");
+  toggle.textContent = researchOpen ? "Research ▴" : "Research ▾";
+  toggle.dataset.view = "research-toggle";
+  toggle.onclick = () => { researchOpen = !researchOpen; buildTabs(); };
+  tabs.appendChild(toggle);
+
+  if (researchOpen) {
+    VIEWS.filter(v => v[3] === "research").forEach(([id, label]) => {
+      const b = document.createElement("button");
+      b.textContent = label; b.dataset.view = id;
+      b.style.opacity = ".78"; b.style.fontSize = "13px";
+      b.onclick = () => show(id);
+      tabs.appendChild(b);
+    });
+  }
+  VIEWS.forEach(([v]) => {
+    const el = document.querySelector(`[data-view="${v}"]`);
+    if (el) el.setAttribute("aria-selected", CURRENT === v);
+  });
+}
+let CURRENT = "overview";
+buildTabs();
 
 let loaded = {};
 function show(id, force) {
-  VIEWS.forEach(([v]) => {
-    $("v-" + v).hidden = v !== id;
-    document.querySelector(`[data-view="${v}"]`).setAttribute("aria-selected", v === id);
-  });
-  // The company view is the only light surface; everything else is forensic.
-  document.body.classList.toggle("ops", id === "company");
+  CURRENT = id;
+  // Opening a research view keeps the group expanded, so the user can see
+  // where they are rather than losing the entry they arrived through.
+  if (RESEARCH.includes(id)) researchOpen = true;
+  VIEWS.forEach(([v]) => { $("v-" + v).hidden = v !== id; });
+  buildTabs();
   if (force || !loaded[id]) { loaded[id] = true; VIEWS.find(v => v[0] === id)[2](); }
 }
 
@@ -166,104 +199,6 @@ const STAGES = ["Incident", "Investigation", "Counterfactual replay",
                 "Supported cause", "Repair", "Immunity"];
 const stageBar = (upto) => `<div class="stage">${STAGES.map((s, i) =>
   `<span class="${i < upto ? "done" : i === upto ? "now" : ""}">${s}</span>`).join("")}</div>`;
-
-async function renderCompany() {
-  const el = $("v-company");
-  el.innerHTML = "<p class='dim'>loading…</p>";
-  try {
-    const meta = await get("/company/scenarios");
-    el.innerHTML = `
-      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px">
-        <div><h2 style="font-size:18px">${esc(meta.company)}</h2>
-          <div style="color:var(--co-dim);font-size:12.5px">Customer Operations · AI Support Agent</div></div>
-        <span class="badge" id="mon" style="margin-left:auto"><i></i> AFTERMATH · Monitoring connected</span>
-      </div>
-      <div class="co-card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-        <button class="primary" id="runInc">Run support request</button>
-        <button class="ghost" id="runOk">Run healthy comparison</button>
-        <button class="ghost" id="reset">Reset</button>
-        <span style="color:var(--co-dim);font-size:12.5px" id="hint">Executes the monitored agent for real — no scripted playback.</span>
-      </div>
-      <div id="alert"></div>
-      <div class="ops-grid">
-        <div><div class="co-card"><h3>Customer conversation</h3><div id="chat">
-          <div class="bubble">${esc(meta.customer_message)}</div></div></div></div>
-        <div><div class="co-card"><h3>Support agent activity</h3><div id="feed">
-          <p style="color:var(--co-dim);font-size:13px">Idle. Run a request to see the agent work.</p></div></div></div>
-        <div><div class="co-card"><h3>Customer &amp; order</h3><div id="ctx">
-          <p style="color:var(--co-dim);font-size:13px">Loaded when a request runs.</p></div></div></div>
-      </div>`;
-
-    const drawCtx = (c) => $("ctx").innerHTML = `
-      <div class="kv"><span>Customer</span><b>${esc(c.customer.name)} · ${esc(c.customer.tier)}</b></div>
-      <div class="kv"><span>Order</span><b>${esc(c.order.id)}</b></div>
-      <div class="kv"><span>Item</span><b>${esc(c.order.item)}</b></div>
-      <div class="kv"><span>Order value</span><b>${esc(c.order.amount)}</b></div>
-      <div class="kv"><span>Age</span><b>${c.order.age_days} days</b></div>
-      <div class="kv"><span>Policy in force</span><b>${esc(c.policy.version)} · ${c.policy.window_days}d window</b></div>
-      <div class="kv"><span>Within window</span><b>${c.eligibility.within_window ? "yes" : "no"}</b></div>
-      <div class="kv"><span>Entitled refund</span><b>${esc(c.eligibility.entitled)}</b></div>
-      <div class="kv"><span>Needs approval</span><b>${c.eligibility.needs_approval ? "yes" : "no"}</b></div>`;
-
-    const run = async (incidentId) => {
-      $("alert").innerHTML = "";
-      $("feed").innerHTML = "<p style='color:var(--co-dim);font-size:13px'>Agent working…</p>";
-      const d = await get_post("/company/run", { incident_id: incidentId });
-      drawCtx(d.context);
-      $("chat").innerHTML = `<div class="bubble">${esc(d.customer_message)}</div>`;
-      $("feed").innerHTML = "";
-      // Reveal the REAL recorded steps in order. The delay paces the reveal of
-      // work already done; it never stands in for work that did not happen.
-      d.activity.forEach((a, i) => setTimeout(() => {
-        const bad = a.kind === "tool" && a.tool === "issue_simulated_refund" && d.incident;
-        $("feed").insertAdjacentHTML("beforeend", `
-          <div class="act-item ${bad ? "bad" : ""}"><span class="dot"></span><div>
-            <div>${esc(a.label)}</div>
-            <div class="sid">${esc(a.step_id)}${a.result && a.result.amount_cents !== undefined
-              ? " · amount " + (a.result.amount_cents / 100).toFixed(2) : ""}</div>
-          </div></div>`);
-        if (a.kind === "reply") $("chat").insertAdjacentHTML("beforeend",
-          `<div class="bubble agent">${esc(a.text)}</div>`);
-        if (i === d.activity.length - 1) finish(d);
-      }, i * 320));
-    };
-
-    const finish = (d) => {
-      if (!d.incident) {
-        $("alert").innerHTML = `<div class="co-card" style="border-color:var(--co-ok)">
-          <strong style="color:var(--co-ok)">Handled correctly</strong>
-          <div style="color:var(--co-dim);font-size:13px;margin-top:4px">
-            Refunded ${esc(d.refunded)} — matching the ${esc(d.context.eligibility.entitled)} the current policy entitles.
-            AFTERMATH captured nothing, because nothing went wrong.</div></div>`;
-        return;
-      }
-      $("mon").className = "badge alert";
-      $("mon").innerHTML = "<i></i> AFTERMATH · Incident captured";
-      const inc = d.incident;
-      $("alert").innerHTML = `
-        <div class="banner">
-          <h3>⚠ AI AGENT INCIDENT DETECTED</h3>
-          <div class="cmp">
-            <div><span>Expected refund</span><b style="color:var(--co-ok)">${esc(inc.expected)}</b></div>
-            <div><span>Agent issued</span><b style="color:var(--co-bad)">${esc(inc.observed)}</b></div>
-            <div><span>Severity</span><b>${esc(inc.severity)}</b></div>
-            <div><span>Captured</span><b>${inc.captured_steps} steps</b></div>
-          </div>
-          <div style="color:var(--co-dim);font-size:13px">${esc(d.outcome.detail)}</div>
-          <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <button class="primary" id="go">Investigate with AFTERMATH →</button>
-            <span style="color:var(--co-dim);font-size:12.5px">Opens incident
-              <code>${esc(inc.incident_id)}</code> — the run you just watched.</span>
-          </div>
-        </div>`;
-      $("go").onclick = () => openInAftermath(inc.incident_id);
-    };
-
-    $("runInc").onclick = () => run(meta.demo_incident);
-    $("runOk").onclick = () => run(null);
-    $("reset").onclick = () => { loaded.company = false; show("company", true); };
-  } catch (e) { fail(el, e); }
-}
 
 async function renderIncident() {
   const el = $("v-incident");
@@ -465,6 +400,211 @@ async function renderEvidence() {
   } catch (e) { fail(el, e); }
 }
 
+const ago = (iso) => {
+  if (!iso) return "never";
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (seconds < 60) return `${seconds} sec ago`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} hr ago`;
+  return `${Math.round(seconds / 86400)} d ago`;
+};
+const ms = (v) => v == null ? "—" : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`;
+
+// What AFTERMATH is actually watching right now. Every figure is counted from
+// stored telemetry or a stored artifact; nothing here is estimated, and a count
+// of zero is shown as zero rather than hidden.
+async function renderOverview() {
+  const el = $("v-overview");
+  el.innerHTML = "<p class='dim'>loading…</p>";
+  try {
+    const status = await get("/telemetry/status");
+    // The vault is the only other real count on this page; if it has not been
+    // produced the tile says so rather than showing a zero.
+    let protectedCases = null;
+    try { protectedCases = (await get("/immunity")).cases.length; } catch { protectedCases = null; }
+
+    const tile = (label, value, note) => `
+      <div class="card" style="flex:1;min-width:170px">
+        <div class="dim" style="font-size:12px;text-transform:uppercase;letter-spacing:.06em">${esc(label)}</div>
+        <div style="font-size:26px;margin-top:6px">${esc(value)}</div>
+        ${note ? `<div class="dim" style="font-size:12px;margin-top:2px">${esc(note)}</div>` : ""}
+      </div>`;
+
+    el.innerHTML = `
+      <h2>AFTERMATH</h2>
+      <p class="sub">AI agent incident forensics. This page shows the systems AFTERMATH
+      is monitoring and what it has observed.</p>
+
+      <div class="row">
+        ${tile("Monitored applications", status.monitored_application_count)}
+        ${tile("Open incidents", status.open_incidents,
+               status.incident_detection_available ? "" : "automatic detection not built yet")}
+        ${tile("Traces today", status.traces_today, `${status.trace_count} total`)}
+        ${tile("Protected cases", protectedCases === null ? "not run" : protectedCases,
+               protectedCases === null ? "immunity suite has not been run" : "in the Immunity Vault")}
+      </div>
+
+      <h3 style="margin-top:22px">Monitored application</h3>
+      ${status.applications.length === 0 ? `
+        <div class="card"><p class="dim">Nothing has reported yet. Start the monitored
+        application with <code>AFTERMATH_ENABLED=true</code> and use its AI support.</p></div>
+      ` : status.applications.map(app => {
+        const latest = app.latest_trace;
+        const live = app.last_event_at &&
+          (Date.now() - new Date(app.last_event_at).getTime()) < 24 * 3600 * 1000;
+        return `
+        <div class="card">
+          <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+            <strong style="font-size:16px">${esc(app.application_id)}</strong>
+            <span class="pill ${live ? "ok" : ""}">${live ? "● connected" : "● idle"}</span>
+            <span class="dim" style="margin-left:auto">last telemetry ${esc(ago(app.last_event_at))}</span>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <div><div class="dim" style="font-size:12px">Agent</div>
+                 <div>Customer Support AI</div></div>
+            <div><div class="dim" style="font-size:12px">Traces</div>
+                 <div>${esc(app.trace_count)} total · ${esc(app.traces_today)} today</div></div>
+            <div><div class="dim" style="font-size:12px">Failed runs</div>
+                 <div>${esc(app.failed_traces)}</div></div>
+            <div><div class="dim" style="font-size:12px">Latest trace</div>
+                 <div class="mono">${latest ? esc(latest.trace_id) : "—"}</div></div>
+          </div>
+          ${latest ? `<div class="dim" style="margin-top:8px">
+            ${esc(latest.event_count)} events · ${esc(ms(latest.duration_ms))}
+            ${latest.support_case_id ? " · " + esc(latest.support_case_id) : ""}</div>` : ""}
+          <div style="margin-top:12px">
+            <button class="primary" onclick="show('monitoring')">View live traces →</button>
+          </div>
+        </div>`;
+      }).join("")}`;
+  } catch (e) { fail(el, e); }
+}
+
+// Incidents raised from monitored applications. Empty until detection exists —
+// deliberately empty, rather than populated with the seeded research set, which
+// lives under Research where it cannot be mistaken for the live system.
+async function renderLiveIncidents() {
+  const el = $("v-live-incidents");
+  el.innerHTML = "<p class='dim'>loading…</p>";
+  try {
+    const status = await get("/telemetry/status");
+    const apps = status.applications.map(a => a.application_id).join(", ") || "no application";
+
+    el.innerHTML = `
+      <h2>Incidents</h2>
+      <p class="sub">Failures detected in a monitored application's real execution.</p>
+      ${status.open_incidents === 0 ? `
+        <div class="card">
+          <p><strong>No active incidents.</strong></p>
+          <p class="dim" style="margin-top:6px">AFTERMATH is monitoring
+          <span class="mono">${esc(apps)}</span> — ${esc(status.trace_count)} trace(s) observed,
+          ${esc(status.applications.reduce((n, a) => n + a.failed_traces, 0))} failed run(s).</p>
+          ${status.incident_detection_available ? "" : `
+          <p class="dim" style="margin-top:10px">Automatic incident detection over monitored
+          traces is not built yet, so nothing here is being classified as an incident. Runs that
+          errored are visible under Live Traces. The seeded incident set used for research is
+          under Research → Incident Lab.</p>`}
+        </div>` : ""}`;
+  } catch (e) { fail(el, e); }
+}
+
+/**
+ * The incident view for a monitored application.
+ *
+ * Data-driven from a real trace: there is no incident record to read yet,
+ * because detection over monitored runs is a later phase. What it will *not*
+ * do, then or now, is show a cause. A cause is something the forensic pipeline
+ * concludes from replay; until that has run against this trace, the
+ * investigation section says so plainly.
+ *
+ * Reachable now at `#incident=<trace_id>` so the layout is exercised against
+ * real data rather than sitting unrendered until detection exists.
+ */
+async function renderIncidentDetail(traceId) {
+  const el = $("v-live-incidents");
+  el.innerHTML = "<p class='dim'>loading…</p>";
+  try {
+    const tr = await get(`/telemetry/traces/${traceId}`);
+    const meta = tr.trace;
+    const errors = tr.events.filter(e => e.status === "ERROR");
+    const toolCalls = tr.events.filter(e => e.event_type === "TOOL_CALL");
+    const userMessage = tr.events.find(e => e.event_type === "USER_MESSAGE");
+    const reply = tr.events.find(e => e.event_type === "AGENT_RESPONSE");
+    const evidence = tr.events.filter(e => e.event_type === "TOOL_RESULT" && e.status !== "ERROR");
+
+    const field = (label, value, mono) => `
+      <div><div class="dim" style="font-size:12px">${esc(label)}</div>
+      <div${mono ? ' class="mono"' : ""}>${esc(value)}</div></div>`;
+
+    el.innerHTML = `
+      <button class="ghost" onclick="location.hash='';show('live-incidents',true)">← Incidents</button>
+      <h2 style="margin-top:12px">Run ${esc(meta.trace_id)}</h2>
+      <p class="sub">No incident has been raised for this run — detection over monitored
+      traces is a later phase. This is the incident view rendered over the real trace.</p>
+
+      <div class="card">
+        <div class="row">
+          ${field("Application", meta.application_id)}
+          ${field("Agent", "Customer Support AI")}
+          ${field("Trace", meta.trace_id, true)}
+          ${field("Support case", meta.support_case_id || "—", true)}
+          ${field("Observed", meta.started_at)}
+          ${field("Status", meta.status)}
+        </div>
+      </div>
+
+      <h3>What was observed</h3>
+      <div class="card">
+        <p>${errors.length
+          ? `<span class="pill bad">${esc(errors.length)} failed step(s)</span>`
+          : '<span class="pill ok">ran to completion</span>'}
+          <span class="dim" style="margin-left:8px">${esc(meta.event_count)} events ·
+          ${esc(toolCalls.length)} tool call(s) · ${esc(ms(meta.duration_ms))}</span></p>
+        ${userMessage ? `<p style="margin-top:10px"><span class="dim">Customer:</span>
+          ${esc((userMessage.metadata || {}).text || "")}</p>` : ""}
+        ${reply ? `<p style="margin-top:6px"><span class="dim">Agent:</span>
+          ${esc(((reply.metadata || {}).text || "").slice(0, 400))}</p>` : ""}
+        ${errors.map(e => `<p class="err" style="margin-top:8px">${esc(e.event_type)} —
+          ${esc(e.error || "")}</p>`).join("")}
+      </div>
+
+      <h3>Relevant evidence</h3>
+      <div class="card">
+        ${evidence.length === 0 ? '<p class="dim">No tool results recorded.</p>' : `
+        <table><thead><tr><th>Tool</th><th>Duration</th><th>Result</th></tr></thead>
+        <tbody>${evidence.map(e => `<tr>
+          <td class="mono">${esc(e.tool_name || "")}</td>
+          <td>${esc(ms(e.duration_ms))}</td>
+          <td class="dim mono" style="max-width:70ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(JSON.stringify(e.tool_result ?? ""))}</td>
+        </tr>`).join("")}</tbody></table>`}
+      </div>
+
+      <h3>Trace events</h3>
+      ${tr.events.map(e => `
+        <details class="step">
+          <summary style="cursor:pointer;list-style:none">
+            <span class="mono dim">${String(e.sequence_number).padStart(2, "0")}</span>
+            <span class="mono ${EVENT_TONE[e.event_type] || ""}"> ${esc(e.event_type.replace(/_/g, " "))}</span>
+            ${e.tool_name ? `<span class="mono accent"> ${esc(e.tool_name)}</span>` : ""}
+            ${e.duration_ms != null ? `<span class="dim"> ${esc(ms(e.duration_ms))}</span>` : ""}
+            <div class="dim mono" style="max-width:110ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eventDetail(e))}</div>
+          </summary>
+          <pre class="mono dim" style="white-space:pre-wrap;margin:8px 0 0;max-height:300px;overflow:auto">${esc(JSON.stringify(e, null, 2))}</pre>
+        </details>`).join("")}
+
+      <h3 style="margin-top:20px">Investigation status</h3>
+      <div class="card">
+        <p><span class="pill">not investigated</span></p>
+        <p class="dim" style="margin-top:8px">The forensic pipeline has not been run against
+        this trace, so AFTERMATH has no cause to report. A cause is concluded from
+        counterfactual replay, not read off a trace — and nothing here is a cause until that
+        has happened.</p>
+        <button class="ghost" disabled style="margin-top:10px"
+          title="Enabled once investigation of monitored runs is built">Investigate with AFTERMATH</button>
+      </div>`;
+  } catch (e) { fail(el, e); }
+}
+
 // Passive monitoring of an external application. Everything shown here was
 // reported by that application's own SDK: AFTERMATH observed the run, it did not
 // produce it, and there is no ground truth to highlight.
@@ -494,24 +634,36 @@ async function renderMonitoring() {
   const el = $("v-monitoring");
   el.innerHTML = "<p class='dim'>loading…</p>";
   try {
-    const d = await get("/telemetry/traces?limit=50");
+    const d = await get("/telemetry/traces");
     if (!d.traces.length) {
-      el.innerHTML = `<h2>Live Monitoring</h2>
-        <p class="sub">Traces reported by a monitored application through the AFTERMATH SDK.</p>
-        <p class="dim">No traces received yet. Start the monitored application with
+      el.innerHTML = `<h2>Live Traces</h2>
+        <p class="sub">Real execution reported by a monitored application.</p>
+        <p class="dim">Nothing received yet. Start the monitored application with
         <code>AFTERMATH_ENABLED=true</code> and use its AI support, then reload.</p>`;
       return;
     }
+
     el.innerHTML = `
-      <h2>Live Monitoring</h2>
-      <p class="sub">Real execution of a monitored application, reported by its own SDK.
-      AFTERMATH observed these runs; it did not produce them.</p>
-      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
-        <select id="mpick">${d.traces.map(t => `<option value="${esc(t.trace_id)}">${esc(t.trace_id)} · ${esc(t.status)} · ${esc(t.event_count)} events${t.support_case_id ? " · " + esc(t.support_case_id) : ""}</option>`).join("")}</select>
-        <button class="ghost" id="mreload">Reload</button>
-        <span class="dim" style="font-size:12.5px">${d.count} trace(s)</span>
-      </div>
-      <div id="mtrace"></div>`;
+      <h2>Live Traces</h2>
+      <p class="sub">One row per agent run, as the monitored application executed it.
+      AFTERMATH observed these; it did not produce them.</p>
+      <table>
+        <thead><tr>
+          <th>Trace</th><th>Application</th><th>Support case</th>
+          <th>Started</th><th>Duration</th><th>Events</th><th>Status</th>
+        </tr></thead>
+        <tbody>${d.traces.map(t => `
+          <tr data-trace="${esc(t.trace_id)}" style="cursor:pointer">
+            <td class="mono">${esc(t.trace_id)}</td>
+            <td>${esc(t.application_id)}</td>
+            <td class="mono">${esc(t.support_case_id || "—")}</td>
+            <td class="dim">${esc(ago(t.started_at))}</td>
+            <td>${esc(ms(t.duration_ms))}</td>
+            <td>${esc(t.event_count)}</td>
+            <td><span class="pill ${t.status === "COMPLETED" ? "ok" : t.status === "FAILED" ? "bad" : ""}">${esc(t.status)}</span></td>
+          </tr>`).join("")}</tbody>
+      </table>
+      <div id="mtrace" style="margin-top:18px"></div>`;
 
     const draw = async (id) => {
       const t = $("mtrace");
@@ -522,31 +674,33 @@ async function renderMonitoring() {
         t.innerHTML = `
           <div class="card">
             <span class="pill ${meta.status === "COMPLETED" ? "ok" : meta.status === "FAILED" ? "bad" : ""}">${esc(meta.status)}</span>
-            <strong style="margin-left:8px" class="mono">${esc(meta.trace_id)}</strong>
+            <strong class="mono" style="margin-left:8px">${esc(meta.trace_id)}</strong>
             <div class="dim" style="margin-top:6px">
-              application <span class="mono">${esc(meta.application_id)}</span>
-              ${meta.session_id ? ` · session <span class="mono">${esc(meta.session_id)}</span>` : ""}
-              ${meta.duration_ms != null ? ` · ${esc(meta.duration_ms)} ms` : ""}
+              ${esc(meta.application_id)}
+              ${meta.support_case_id ? " · " + esc(meta.support_case_id) : ""}
+              ${meta.duration_ms != null ? " · " + esc(ms(meta.duration_ms)) : ""}
+              · ${esc(meta.event_count)} events · started ${esc(meta.started_at)}
             </div>
-            <div class="dim" style="margin-top:4px">started ${esc(meta.started_at)}</div>
-            ${meta.artifact_path ? `<div class="dim mono" style="margin-top:4px">${esc(meta.artifact_path)}</div>` : ""}
+            ${meta.artifact_path ? `<div class="dim mono" style="margin-top:6px;font-size:11.5px">${esc(meta.artifact_path)}</div>` : ""}
           </div>
           ${tr.events.map(e => `
             <details class="step">
               <summary style="cursor:pointer;list-style:none">
                 <span class="mono dim">${String(e.sequence_number).padStart(2, "0")}</span>
-                <span class="mono ${EVENT_TONE[e.event_type] || ""}"> ${esc(e.event_type)}</span>
+                <span class="mono ${EVENT_TONE[e.event_type] || ""}"> ${esc(e.event_type.replace(/_/g, " "))}</span>
                 ${e.tool_name ? `<span class="mono accent"> ${esc(e.tool_name)}</span>` : ""}
-                ${e.duration_ms != null ? `<span class="dim"> ${esc(e.duration_ms)} ms</span>` : ""}
+                ${e.duration_ms != null ? `<span class="dim"> ${esc(ms(e.duration_ms))}</span>` : ""}
                 ${e.status === "ERROR" ? '<span class="pill bad" style="margin-left:6px">error</span>' : ""}
                 <div class="dim mono" style="max-width:110ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eventDetail(e))}</div>
               </summary>
               <pre class="mono dim" style="white-space:pre-wrap;margin:8px 0 0;max-height:340px;overflow:auto">${esc(JSON.stringify(e, null, 2))}</pre>
             </details>`).join("")}`;
+        el.querySelectorAll("tbody tr").forEach(row =>
+          row.style.background = row.dataset.trace === id ? "var(--panel)" : "");
       } catch (e) { fail(t, e); }
     };
-    $("mpick").onchange = (e) => draw(e.target.value);
-    $("mreload").onclick = () => renderMonitoring();
+    el.querySelectorAll("tbody tr").forEach(row =>
+      row.onclick = () => draw(row.dataset.trace));
     draw(d.traces[0].trace_id);
   } catch (e) { fail(el, e); }
 }
@@ -626,7 +780,14 @@ async function renderImmunity() {
 
 get("/benchmark").then(b => $("src").textContent =
   `${b.incident_ids.length} incidents · every value read from stored artifacts`).catch(() => {});
-show("company");
+// `#incident=<trace_id>` opens the incident view directly over a monitored run.
+function routeFromHash() {
+  const match = location.hash.match(/^#incident=([\w-]+)$/);
+  if (match) { show("live-incidents"); renderIncidentDetail(match[1]); return true; }
+  return false;
+}
+window.addEventListener("hashchange", () => { if (!routeFromHash()) show("live-incidents", true); });
+if (!routeFromHash()) show("overview");
 </script>
 </body>
 </html>

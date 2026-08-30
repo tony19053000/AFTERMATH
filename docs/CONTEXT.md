@@ -2,12 +2,38 @@
 
 **Purpose:** if the session ends or context resets, this file alone (plus the docs it points to) must be enough to continue accurately. Written for a reader who remembers nothing.
 
-**Last updated:** 2026-08-31 — P-INT1 passive monitoring of an external application.
-**Current phase:** P9 complete. P-INT1 (monitoring integration, phase 1) complete and **awaiting the project owner's approval before phase 2**.
+**Last updated:** 2026-08-31 — P-INT2 console reorganised around the real monitored company.
+**Current phase:** P9 complete. P-INT1 (telemetry) and P-INT2 (product connection) complete. **Awaiting the owner's approval before building incident detection.**
 
 ---
 
 ## What was completed this cycle
+
+### P-INT2 — one company, and the console reorganised (2026-08-31)
+
+There is now exactly **one** company: VIREON. AFTERMATH monitors it.
+
+- The simulated **Company Demo view was removed from the console**. Its API
+  (`/api/company/*`) is untouched — the benchmark and the seeded incident set
+  use the same machinery, and `test_the_simulated_company_view_is_gone_but_its_api_is_not`
+  pins both halves of that.
+- Console navigation is **Overview · Incidents · Live Traces · Immunity ·
+  Research**. Incident Lab, Evidence Board, Replay Lab, Agent Study and
+  Benchmark moved under Research.
+- New **Overview** (landing view) and **Incidents** views, plus an incident
+  detail view reachable at `#incident=<trace_id>` that renders over a real
+  monitored trace and reports **no cause**, because none has been established.
+- New endpoint `GET /api/telemetry/status` — counts per monitored application.
+- **VIREON admin** (`/staff`) is now a real operations dashboard; the review
+  desk moved to `/staff/reviews`. The AFTERMATH card there is the bridge.
+
+The incident banner in VIREON admin is written but gated on a real count from
+AFTERMATH, which is zero. **Nothing fabricates an incident.**
+
+Three console-structure tests were re-pointed at the new navigation rather than
+deleted; their intent is unchanged. See the changelog entry for the reasoning.
+
+---
 
 ### P-INT1 — the first real monitoring connection (2026-08-31)
 

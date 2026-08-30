@@ -111,23 +111,28 @@ uv pip install --python .venv/bin/python -e "backend[dev]"
 .venv/bin/python -m uvicorn aftermath.api.app:app --port 8000
 ```
 
-Open **http://127.0.0.1:8000/** and follow one incident end to end:
+Open **http://127.0.0.1:8000/**. The console opens on **Overview**: the
+applications AFTERMATH is monitoring and what it has observed of them.
 
-1. **NovaCommerce** — a customer-support console. Click *Run support request*.
-2. Watch the support agent work: look up the customer, read the refund policy,
-   calculate the refund, issue it. Every step shown is a real trace step.
-3. It goes wrong. The order is worth **172.00**; the agent refunds **990.00**.
-   The monitoring badge flips to *Incident captured*.
-4. Click **Investigate with AFTERMATH** — the forensic console opens on **that
-   incident**, not a similar one.
-5. **Evidence Board** shows the trajectory with the causal step marked.
-6. **Replay Lab** re-runs the incident correcting one step at a time and reports
-   the measured effect of each. One prevents the failure; the others do not.
-7. A repair is tested on prevention *and* on whether it breaks legitimate
-   refunds, then **Immunity Vault** shows the case that makes the failure
-   permanently detectable.
+**Live Traces** shows real runs reported by a monitored application — the
+customer's message, every model round-trip, every tool call and result with its
+duration, and the reply.
 
-Run *Run healthy comparison* first to see the same agent handle it correctly.
+**Research** holds the seeded incident set and the studies run against it. Follow
+one incident end to end there:
+
+1. **Incident Lab** — the twenty seeded incidents, with ground truth resolved by
+   running each.
+2. **Evidence Board** — the recorded trajectory, with the injector's causal step
+   marked.
+3. **Replay Lab** — re-runs the incident correcting one step at a time and
+   reports the measured effect of each. One prevents the failure; the others do
+   not.
+4. **Immunity** — the case that makes that failure permanently detectable.
+
+Those incidents are produced by AFTERMATH's own fault injector under controlled
+conditions, which is what makes them replayable. Runs observed from a monitored
+application are not injected and not yet investigated — see Incidents.
 
 ## Monitoring a real external application
 

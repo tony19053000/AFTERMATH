@@ -92,3 +92,28 @@ def get_trace(trace_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"no monitored trace {trace_id}") from None
     finally:
         connection.close()
+
+
+@router.get("/telemetry/status")
+def monitoring_status() -> dict[str, Any]:
+    """Live summary of what AFTERMATH is currently monitoring.
+
+    Every number here is counted from stored telemetry. `open_incidents` is zero
+    because incident detection over monitored traces is not built yet — it is
+    reported as a real count of nothing, not as a placeholder, and the console
+    says so rather than implying a detector is watching.
+    """
+    connection, repository = _repository()
+    try:
+        applications = repository.application_summaries()
+    finally:
+        connection.close()
+
+    return {
+        "applications": applications,
+        "monitored_application_count": len(applications),
+        "open_incidents": 0,
+        "incident_detection_available": False,
+        "traces_today": sum(app["traces_today"] for app in applications),
+        "trace_count": sum(app["trace_count"] for app in applications),
+    }
