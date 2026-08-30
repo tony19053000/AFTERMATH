@@ -2,12 +2,54 @@
 
 **Purpose:** if the session ends or context resets, this file alone (plus the docs it points to) must be enough to continue accurately. Written for a reader who remembers nothing.
 
-**Last updated:** 2026-08-30 — P9 + company demo.
-**Current phase:** P6 complete → next is **P7 Fair baseline + benchmark**.
+**Last updated:** 2026-08-31 — P-INT1 passive monitoring of an external application.
+**Current phase:** P9 complete. P-INT1 (monitoring integration, phase 1) complete and **awaiting the project owner's approval before phase 2**.
 
 ---
 
 ## What was completed this cycle
+
+### P-INT1 — the first real monitoring connection (2026-08-31)
+
+A genuinely external application now reports its real execution into AFTERMATH.
+The application is **VIREON** (`vireon/` in this repository, its own git repo):
+a Vendure + Next.js Indian electronics retailer with its own SQLite database,
+its own Gemini support agent, and seventeen of its own tools. It shares no code
+and no process with AFTERMATH.
+
+**Scope was deliberately narrow: observation only.** No fault injection, no
+incident detection, no investigation, no replay of monitored runs. Those are
+later phases and were explicitly not started.
+
+What was added on the AFTERMATH side:
+
+- `aftermath/monitoring/events.py` — the wire schema, which **refuses** any event
+  carrying `true_cause`, `ground_truth`, `injected_fault` and friends at any
+  depth (D-024). Monitoring observes; it is never told the answer.
+- `aftermath/monitoring/repository.py` — stores events, keeps their recorded
+  order, ignores retried batches, writes an immutable JSONL artifact once a run
+  completes.
+- `aftermath/api/telemetry.py` — `POST /api/telemetry/events` (202),
+  `GET /api/telemetry/traces`, `GET /api/telemetry/traces/{id}`.
+- `persistence/db.py` — `monitored_traces` and `monitored_events`; SCHEMA_VERSION 1 → 2.
+- `frontend/index.html` — a **Live Monitoring** tab listing monitored runs and
+  expanding each event.
+
+Monitored traces are stored **separately** from `traces`/`core.trace.Trace`
+because a monitored run has no seed and no oracle, and inventing them would
+corrupt the fields P4/P5 depend on. The full argument is D-023.
+
+**Verified live, not just in tests.** Two real conversations against the live
+Gemini agent produced a 24-event and a 26-event trace, differing in length, tool
+selection and order because the executions differed. With AFTERMATH stopped, a
+support turn still completed in 7.4 s with all its tool calls; the company logged
+one line and carried on.
+
+Tests: 14 added on the AFTERMATH side, 23 on the company side. Suite 896 → **910**.
+
+---
+
+### Earlier this cycle
 
 **Company demo (the missing first half of the product experience).**
 

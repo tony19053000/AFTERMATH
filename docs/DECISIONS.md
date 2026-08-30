@@ -373,3 +373,35 @@ This is a scope change from the requirements, recorded rather than made silently
 **Consequences.** No build step; `uvicorn` serves the console at `/`. If the product later needs real client-side state — editing, auth, multi-user — this becomes a genuine constraint and a framework should be reconsidered. Recorded here so that decision is deliberate rather than inherited.
 
 **Reversible?** Yes. The API is the contract, and it is framework-agnostic.
+
+---
+
+## D-023 · 2026-08-31 · Monitored traces are stored separately from replayable traces
+
+**Decision.** Telemetry from an externally monitored application is stored in its own tables (`monitored_traces`, `monitored_events`) and its own artifact kind, not in the existing `traces` table behind `core.trace.Trace`.
+
+**Alternatives considered.** (a) Map incoming telemetry onto `Trace` and reuse `TraceRepository`; (b) store telemetry separately, converting later if a phase needs it; (c) generalise `Trace` so both fit.
+
+**Reason.** `Trace` is not a general trace format — it is the schema of a *replayable* run. It requires `seed`, an `Outcome` with an `oracle`, an optional `InjectionInfo`, ordinal `step_id`s and a parent chain, because every one of those exists to make counterfactual replay possible (P4). A monitored application supplies none of them: nothing was seeded, nothing was injected, and no oracle decided the result — the run simply happened and a customer read the answer.
+
+Choosing (a) would mean inventing a seed, inventing an oracle, and writing `outcome: PASS` for a run nobody adjudicated. That is exactly the fabrication `CLAUDE.md` §3 forbids, and it would quietly corrupt the meaning of every field P4 and P5 depend on.
+
+This is **not** a second trace system in the sense the anti-drift rule warns about. It reuses AFTERMATH's storage architecture unchanged — indexed rows in SQLite, an immutable JSONL artifact written once the run is complete — and reuses the step vocabulary where it maps (`USER_MESSAGE`/`TOOL_CALL`/`TOOL_RESULT` correspond to `StepType.USER_INPUT`/`TOOL_CALL`/`TOOL_RESULT`). What it does not do is claim replayability it cannot deliver.
+
+**Consequences.** A later phase that wants to replay a monitored run must write an explicit conversion, and will have to decide honestly what to do about the missing seed and oracle. That conversion is the right place for that argument; the ingestion path is not.
+
+**Reversible?** Yes. The conversion is additive, and the stored events carry everything a `Trace` would need except the fields a monitored run genuinely does not have.
+
+---
+
+## D-024 · 2026-08-31 · Telemetry may not carry privileged information, enforced at the schema
+
+**Decision.** The ingestion schema rejects any event containing `true_cause`, `true_causal_step`, `ground_truth`, `injected_fault`, `expected_failure`, `correct_step`, `root_cause` or `injection` — at any depth, including inside `metadata` and tool payloads. A batch containing one is refused with 422 rather than being accepted with the field stripped.
+
+**Reason.** AFTERMATH's central claim is that it *finds* causes. If the monitored application could hand it the answer, every downstream number — localization rate, benchmark comparison against the baseline — would be measuring a lookup rather than an investigation. There is no fault injection in the monitored application today, so nothing currently tries to send these fields; the boundary is drawn now precisely because it is cheap while there is nothing to lose by it, and expensive to add once a later phase has a convenient reason to cross it.
+
+Refusing loudly rather than stripping silently is deliberate: a monitored application that starts sending privileged data has a bug in its instrumentation, and a silent strip would hide it.
+
+**Consequences.** Ground truth continues to originate only from the injector (D-002), which is in-process and never travels over the ingestion API.
+
+**Reversible?** In principle, but reversing it would invalidate the benchmark's meaning. It should not be reversed.

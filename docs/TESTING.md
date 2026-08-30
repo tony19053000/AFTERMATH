@@ -78,6 +78,25 @@ Markers: `slow` · `live` · `replay` · `benchmark` · `security`. `addopts` ex
 
 ---
 
+### Monitoring ingestion (P-INT1)
+
+`backend/tests/monitoring/` covers the boundary with an externally monitored
+application. It is deliberately adversarial about *content* and relaxed about
+*availability*, mirroring the design: the ingestion endpoint must refuse
+malformed or privileged telemetry, but the monitored application must never be
+harmed by AFTERMATH being unreachable.
+
+The properties asserted are: events keep the order the application recorded them
+in however they arrive; two conversations never merge; a retried batch does not
+duplicate steps; a run's artifact is written once it completes and not before;
+and any event carrying `true_cause`, `ground_truth`, `injected_fault` or similar
+is refused with a 422 rather than being quietly stripped (D-024).
+
+The other half of this boundary is tested in the monitored application's own
+suite (`vireon/server/tests/`), which asserts that telemetry mirrors the run
+rather than being synthesised after it, that secrets and personal data never
+leave, and that customer support completes normally with AFTERMATH stopped.
+
 ## 4. Test data policy
 
 All fixtures synthetic. No real customer data, ever. Secrets in fixtures are obvious placeholders (`test-key-not-real`). Recorded LLM calls are committed as fixtures **after** being scanned for secrets. Traces used in tests are small and hand-checkable where possible.

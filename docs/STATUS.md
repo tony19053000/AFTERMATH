@@ -1,7 +1,10 @@
 # AFTERMATH — Project Status
 
-**Last updated:** 2026-08-30
-**Last verified commit:** `87a1426` — feat: monitored-company demo
+**Last updated:** 2026-08-31
+**Last verified commit:** `ee26a37` — docs: correct stale blocked-tasks entry
+**Since that commit:** P-INT1, the first passive-monitoring connection from an
+external application (VIREON). Observation only; awaiting owner approval before
+phase 2. See `docs/CHANGELOG.md` and D-023/D-024.
 
 ---
 

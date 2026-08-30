@@ -129,6 +129,38 @@ Open **http://127.0.0.1:8000/** and follow one incident end to end:
 
 Run *Run healthy comparison* first to see the same agent handle it correctly.
 
+## Monitoring a real external application
+
+Since P-INT1, AFTERMATH also passively observes a **separate** application:
+VIREON (`vireon/`), a Vendure + Next.js electronics retailer with its own
+database, its own Gemini support agent and its own tools. It shares no code and
+no process with AFTERMATH.
+
+```bash
+# 1. AFTERMATH
+.venv/bin/python -m uvicorn aftermath.api.app:app --port 8000
+
+# 2. the monitored application, with monitoring switched on
+cd vireon && AFTERMATH_ENABLED=true ./run.sh
+```
+
+Sign in at <http://localhost:3001>, open support, and ask something in your own
+words. Then open the **Live Monitoring** tab at <http://127.0.0.1:8000/> to see
+that execution: the customer's message, every model round-trip, every tool call
+and result with its duration, and the reply.
+
+Two properties are worth knowing:
+
+- **The arrow points one way.** Stop AFTERMATH and customer support keeps
+  working; telemetry is queued off the request path, times out in two seconds and
+  drops rather than backing up. There is a test for this.
+- **What crosses is an observation, never an answer.** Secrets and personal data
+  are removed before an event is queued, and the ingestion schema refuses any
+  event carrying a true cause or ground truth (D-024).
+
+Phase 1 is observation only — no fault injection, no investigation of monitored
+runs.
+
 ## Quick start
 
 The backend runs fully offline on a deterministic mock provider — no API key needed.
@@ -137,7 +169,7 @@ The backend runs fully offline on a deterministic mock provider — no API key n
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -e "backend[dev]"
 
-.venv/bin/python -m pytest backend/tests -q                 # 848 passed
+.venv/bin/python -m pytest backend/tests -q                 # 910 passed
 .venv/bin/python -m uvicorn aftermath.api.app:app --port 8000
 curl -s localhost:8000/health
 ```

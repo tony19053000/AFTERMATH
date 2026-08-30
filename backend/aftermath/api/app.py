@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from aftermath.api.company import router as company_router
 from aftermath.api.routes import router
+from aftermath.api.telemetry import router as telemetry_router
 from aftermath.config import REPO_ROOT, Settings, get_settings
 
 API_VERSION = "0.1.0"
@@ -39,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = resolved
     app.include_router(router, prefix="/api")
     app.include_router(company_router, prefix="/api")
+    app.include_router(telemetry_router, prefix="/api")
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> dict[str, Any]:

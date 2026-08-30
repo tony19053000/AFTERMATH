@@ -99,6 +99,7 @@
   <section id="v-benchmark" hidden></section>
   <section id="v-incidents" hidden></section>
   <section id="v-evidence" hidden></section>
+  <section id="v-monitoring" hidden></section>
   <section id="v-sweep" hidden></section>
   <section id="v-immunity" hidden></section>
 </main>
@@ -123,6 +124,7 @@ const VIEWS = [
   ["company", "Company Demo", renderCompany],
   ["incident", "Incident", renderIncident],
   ["evidence", "Evidence Board", renderEvidence],
+  ["monitoring", "Live Monitoring", renderMonitoring],
   ["replay", "Replay Lab", renderReplay],
   ["immunity", "Immunity Vault", renderImmunity],
   ["incidents", "Incident Lab", renderIncidents],
@@ -460,6 +462,92 @@ async function renderEvidence() {
       ? ACTIVE : d.incidents[0].incident_id;
     $("pick").value = start;
     draw(start);
+  } catch (e) { fail(el, e); }
+}
+
+// Passive monitoring of an external application. Everything shown here was
+// reported by that application's own SDK: AFTERMATH observed the run, it did not
+// produce it, and there is no ground truth to highlight.
+const EVENT_TONE = {
+  RUN_STARTED: "dim", USER_MESSAGE: "accent", MODEL_REQUEST: "dim",
+  MODEL_RESPONSE: "", TOOL_CALL: "accent", TOOL_RESULT: "",
+  AGENT_RESPONSE: "ok", ERROR: "bad", RUN_COMPLETED: "dim",
+};
+
+function eventDetail(e) {
+  const m = e.metadata || {};
+  if (e.event_type === "USER_MESSAGE") return m.text || "";
+  if (e.event_type === "AGENT_RESPONSE") return m.text || "";
+  if (e.event_type === "MODEL_REQUEST")
+    return `${e.model_name || ""} · ${m.tool_count ?? 0} tools offered · ${m.turn_count ?? 0} turns of history`;
+  if (e.event_type === "MODEL_RESPONSE")
+    return e.error ? e.error
+      : `${(m.tool_calls || []).join(", ") || "no tool calls"}${m.preview ? " — " + m.preview : ""}`;
+  if (e.event_type === "TOOL_CALL") return JSON.stringify(e.tool_arguments ?? {});
+  if (e.event_type === "TOOL_RESULT") return e.error || JSON.stringify(e.tool_result ?? "");
+  if (e.event_type === "ERROR") return e.error || "";
+  if (e.event_type === "RUN_COMPLETED") return `${e.status} · ${m.tool_calls ?? 0} tool calls`;
+  return JSON.stringify(m);
+}
+
+async function renderMonitoring() {
+  const el = $("v-monitoring");
+  el.innerHTML = "<p class='dim'>loading…</p>";
+  try {
+    const d = await get("/telemetry/traces?limit=50");
+    if (!d.traces.length) {
+      el.innerHTML = `<h2>Live Monitoring</h2>
+        <p class="sub">Traces reported by a monitored application through the AFTERMATH SDK.</p>
+        <p class="dim">No traces received yet. Start the monitored application with
+        <code>AFTERMATH_ENABLED=true</code> and use its AI support, then reload.</p>`;
+      return;
+    }
+    el.innerHTML = `
+      <h2>Live Monitoring</h2>
+      <p class="sub">Real execution of a monitored application, reported by its own SDK.
+      AFTERMATH observed these runs; it did not produce them.</p>
+      <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">
+        <select id="mpick">${d.traces.map(t => `<option value="${esc(t.trace_id)}">${esc(t.trace_id)} · ${esc(t.status)} · ${esc(t.event_count)} events${t.support_case_id ? " · " + esc(t.support_case_id) : ""}</option>`).join("")}</select>
+        <button class="ghost" id="mreload">Reload</button>
+        <span class="dim" style="font-size:12.5px">${d.count} trace(s)</span>
+      </div>
+      <div id="mtrace"></div>`;
+
+    const draw = async (id) => {
+      const t = $("mtrace");
+      t.innerHTML = "<p class='dim'>loading…</p>";
+      try {
+        const tr = await get(`/telemetry/traces/${id}`);
+        const meta = tr.trace;
+        t.innerHTML = `
+          <div class="card">
+            <span class="pill ${meta.status === "COMPLETED" ? "ok" : meta.status === "FAILED" ? "bad" : ""}">${esc(meta.status)}</span>
+            <strong style="margin-left:8px" class="mono">${esc(meta.trace_id)}</strong>
+            <div class="dim" style="margin-top:6px">
+              application <span class="mono">${esc(meta.application_id)}</span>
+              ${meta.session_id ? ` · session <span class="mono">${esc(meta.session_id)}</span>` : ""}
+              ${meta.duration_ms != null ? ` · ${esc(meta.duration_ms)} ms` : ""}
+            </div>
+            <div class="dim" style="margin-top:4px">started ${esc(meta.started_at)}</div>
+            ${meta.artifact_path ? `<div class="dim mono" style="margin-top:4px">${esc(meta.artifact_path)}</div>` : ""}
+          </div>
+          ${tr.events.map(e => `
+            <details class="step">
+              <summary style="cursor:pointer;list-style:none">
+                <span class="mono dim">${String(e.sequence_number).padStart(2, "0")}</span>
+                <span class="mono ${EVENT_TONE[e.event_type] || ""}"> ${esc(e.event_type)}</span>
+                ${e.tool_name ? `<span class="mono accent"> ${esc(e.tool_name)}</span>` : ""}
+                ${e.duration_ms != null ? `<span class="dim"> ${esc(e.duration_ms)} ms</span>` : ""}
+                ${e.status === "ERROR" ? '<span class="pill bad" style="margin-left:6px">error</span>' : ""}
+                <div class="dim mono" style="max-width:110ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(eventDetail(e))}</div>
+              </summary>
+              <pre class="mono dim" style="white-space:pre-wrap;margin:8px 0 0;max-height:340px;overflow:auto">${esc(JSON.stringify(e, null, 2))}</pre>
+            </details>`).join("")}`;
+      } catch (e) { fail(t, e); }
+    };
+    $("mpick").onchange = (e) => draw(e.target.value);
+    $("mreload").onclick = () => renderMonitoring();
+    draw(d.traces[0].trace_id);
   } catch (e) { fail(el, e); }
 }
 

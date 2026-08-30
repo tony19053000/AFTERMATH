@@ -63,5 +63,10 @@ Thumbs.db
 *.swp
 *~
 
+# ---- Monitored applications ----
+# VIREON is a separate application with its own git repository. Tracking it here
+# would commit a gitlink to a repo nobody else can fetch, so it stays out.
+vireon/
+
 # ---- Claude Code ----
 .claude/settings.local.json

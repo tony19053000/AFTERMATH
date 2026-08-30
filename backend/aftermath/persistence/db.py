@@ -12,7 +12,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+# 2: added the monitored_traces / monitored_events tables (passive monitoring).
+SCHEMA_VERSION = 2
 
 # Tables beyond `traces` are created now so that later phases add rows, not
 # migrations. Payload columns hold artifact paths, not blobs.
@@ -110,6 +111,45 @@ CREATE TABLE IF NOT EXISTS benchmark_runs (
     artifact_path TEXT NOT NULL,
     created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Passive monitoring of external applications (P-INT1). Kept separate from
+-- `traces`, which holds replayable injector runs carrying a seed and an oracle
+-- outcome; a monitored run honestly has neither.
+CREATE TABLE IF NOT EXISTS monitored_traces (
+    trace_id       TEXT PRIMARY KEY,
+    application_id TEXT NOT NULL,
+    session_id     TEXT,
+    support_case_id TEXT,
+    status         TEXT NOT NULL,
+    event_count    INTEGER NOT NULL DEFAULT 0,
+    started_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    completed_at   TEXT,
+    duration_ms    INTEGER,
+    artifact_path  TEXT,
+    created_at     TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_monitored_app     ON monitored_traces(application_id);
+CREATE INDEX IF NOT EXISTS idx_monitored_session ON monitored_traces(session_id);
+
+CREATE TABLE IF NOT EXISTS monitored_events (
+    event_id        TEXT PRIMARY KEY,
+    trace_id        TEXT NOT NULL REFERENCES monitored_traces(trace_id),
+    sequence_number INTEGER NOT NULL,
+    event_type      TEXT NOT NULL,
+    status          TEXT NOT NULL,
+    ts              TEXT NOT NULL,
+    tool_name       TEXT,
+    model_name      TEXT,
+    duration_ms     INTEGER,
+    payload         TEXT NOT NULL,
+    received_at     TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (trace_id, sequence_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_monitored_events_trace
+    ON monitored_events(trace_id, sequence_number);
 
 CREATE TABLE IF NOT EXISTS llm_calls (
     call_id       TEXT PRIMARY KEY,

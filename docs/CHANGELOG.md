@@ -433,3 +433,26 @@ Experiments anticipated:
 - P7 — AFTERMATH vs. fair single-LLM baseline on root-cause localization.
 - P8 — investigator-count sweep (1 / 3 / 5 / 7): accuracy vs. latency vs. cost vs. marginal gain.
 - P8 — repair tournament: does strategy diversity produce measurably better repairs than a single repair agent?
+
+---
+
+## 2026-08-31 — P-INT1: the first real monitoring connection
+
+**What was built.** A passive monitoring path from a genuinely separate application into AFTERMATH. VIREON — a Vendure/Next.js Indian electronics retailer with its own database, its own Gemini support agent and its own seventeen tools — now reports its real execution, and AFTERMATH stores and displays it.
+
+**Scope, deliberately narrow.** Observation only. No fault injection, no incident detection, no investigation, no replay of monitored runs. Proving that the actual execution can be observed is the whole of the phase.
+
+**What was captured, and what it cost.** Two live conversations against the real Gemini agent:
+
+| Question asked | Events | Tools the agent actually called | Duration |
+|---|---:|---|---:|
+| "Can you tell me where my laptop order is?" | 24 | `get_current_customer`, `list_customer_orders`, `get_order`, `get_order_status`, `get_product`, `update_support_case` | 10.0 s |
+| "I want to know whether I can return my headphones." | 26 | `get_current_customer`, `list_customer_orders`, `get_current_policy`, `get_product`, `get_order`, `update_support_case`, `check_refund_eligibility` | 8.4 s |
+
+The two traces differ in length, in tool selection and in order, because the underlying executions differed. Nothing was scripted; no event was inserted after the fact.
+
+**The load-bearing negative result.** With AFTERMATH stopped, a customer support turn still completed in 7.4 s with all six tool calls and a correct answer. The company logged exactly one line about undelivered telemetry and then stayed quiet. Telemetry recorded during the outage was dropped rather than queued indefinitely — a deliberate trade recorded in the SDK: an unbounded backlog in the monitored application would be a worse failure than missing observations.
+
+**An accident worth recording.** The first live attempt sent telemetry to a *stale* AFTERMATH process still running from an earlier session, which had no ingestion route and returned 404. The conversation completed normally and nobody would have noticed from the customer's side. That was an unplanned test of the non-intrusiveness requirement, and it passed before the intended one ran.
+
+**Tests.** 14 new on the AFTERMATH side (ingestion, ordering, session isolation, idempotent retries, artifact-on-completion, malformed and privileged input refused), 23 on the company side (sanitisation, sequencing, trace isolation, offline resilience, telemetry mirroring the real run). Full suites after the change: AFTERMATH 910 passed / 1 skipped, company server 83, storefront 28.

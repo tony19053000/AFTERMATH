@@ -210,6 +210,46 @@ rather than something similar.
 deterministically, no model — so the hypotheses, effect sizes, repair numbers and
 immunity status are what the engine concludes about that incident now.
 
+## 8c. Passive monitoring of an external application (P-INT1)
+
+The company surface in §8b is AFTERMATH's *own* simulated agent. Since P-INT1 a
+second, genuinely external application also reports into AFTERMATH: VIREON, a
+separate Vendure/Next.js e-commerce system with its own database, its own Gemini
+agent and its own tools. It shares no code and no process with AFTERMATH.
+
+```mermaid
+flowchart LR
+    subgraph EXT["VIREON — a separate application"]
+        MSG[Customer message] --> AG[Support agent]
+        AG --> MODEL[Gemini]
+        AG --> TOOLS[Company tools]
+    end
+    AG -->|SDK, fire and forget| ING["POST /api/telemetry/events"]
+    subgraph AM["AFTERMATH"]
+        ING --> STORE[(monitored_traces<br/>monitored_events)]
+        STORE --> VIEW[Live Monitoring view]
+        STORE -.->|on RUN_COMPLETED| ART[[JSONL artifact]]
+    end
+```
+
+**The arrow points one way, and it is thin.** VIREON depends on AFTERMATH for
+nothing. Its SDK queues events off the request path, times out in two seconds,
+swallows every failure, and drops from a bounded queue rather than growing one.
+Stopping AFTERMATH mid-conversation changes nothing a customer can see — verified
+by `customer support works normally when AFTERMATH is offline` in the company's
+integration suite, and by hand.
+
+**What crosses the boundary is an observation, never an answer.** The ingestion
+schema refuses any event carrying a true cause, a ground truth, or an injected
+fault, at any depth (D-024). Secrets and personal data are removed on the sending
+side by a single sanitiser before an event is queued; identifiers survive,
+because identifiers are what make a trace useful.
+
+**Monitored traces are stored separately from replayable ones** — same storage
+architecture, different schema, for the reasons recorded in D-023. A monitored
+run has no seed and no oracle, and pretending otherwise would corrupt the fields
+P4 and P5 depend on.
+
 ## 9. Folder structure (planned)
 
 ```
